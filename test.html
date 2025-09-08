@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Mermaid Test</title>
+</head>
+<body>
+    <h1>Mermaid Test Page</h1>
+    
+    <div>
+        <h2>Static Mermaid Diagram (should render automatically):</h2>
+        <pre class="mermaid">
+graph TD
+    A[Start] --> B{Is it working?}
+    B -->|Yes| C[Great!]
+    B -->|No| D[Debug]
+        </pre>
+    </div>
+    
+    <div>
+        <h2>Dynamic Test:</h2>
+        <button onclick="testRender()">Test Dynamic Render</button>
+        <div id="dynamic"></div>
+    </div>
+    
+    <div>
+        <h2>Console Output:</h2>
+        <pre id="console"></pre>
+    </div>
+
+    <script src="mermaid.min.js"></script>
+    <script>
+        const log = (msg) => {
+            document.getElementById('console').innerHTML += msg + '\n';
+            console.log(msg);
+        };
+        
+        log('Script loaded');
+        
+        // Check if mermaid is available
+        if (typeof mermaid !== 'undefined') {
+            log('✓ Mermaid object found');
+            log('Mermaid version: ' + (mermaid.version || 'unknown'));
+            
+            // Initialize mermaid
+            try {
+                mermaid.initialize({ 
+                    startOnLoad: true,
+                    theme: 'default',
+                    securityLevel: 'loose'
+                });
+                log('✓ Mermaid initialized');
+            } catch (e) {
+                log('✗ Mermaid initialization error: ' + e.message);
+            }
+        } else {
+            log('✗ Mermaid not found - library may not have loaded');
+        }
+        
+        async function testRender() {
+            log('\nTesting dynamic render...');
+            try {
+                const graphDefinition = `graph LR
+                    A[Dynamic] --> B[Test]
+                    B --> C[Success!]`;
+                
+                const id = 'mermaid-' + Date.now();
+                const container = document.getElementById('dynamic');
+                container.innerHTML = '';
+                
+                const div = document.createElement('div');
+                div.id = id;
+                container.appendChild(div);
+                
+                const { svg } = await mermaid.render(id, graphDefinition);
+                div.innerHTML = svg;
+                log('✓ Dynamic render successful');
+            } catch (e) {
+                log('✗ Dynamic render error: ' + e.message);
+                console.error(e);
+            }
+        }
+    </script>
+</body>
+</html>

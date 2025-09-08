@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mermaid Chart Editor v2</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+            display: flex;
+            height: 100vh;
+            background: #f5f5f5;
+        }
+
+        .editor-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: white;
+            border-right: 2px solid #ddd;
+        }
+
+        .preview-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: white;
+        }
+
+        .header {
+            padding: 1rem;
+            background: #667eea;
+            color: white;
+            font-weight: bold;
+        }
+
+        .controls {
+            padding: 0.5rem;
+            background: #f0f0f0;
+            border-bottom: 1px solid #ddd;
+        }
+
+        .controls select, .controls button {
+            margin: 0 0.25rem;
+            padding: 0.25rem 0.5rem;
+        }
+
+        #editor {
+            flex: 1;
+            padding: 1rem;
+            border: none;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            resize: none;
+            outline: none;
+        }
+
+        #preview {
+            flex: 1;
+            padding: 2rem;
+            overflow: auto;
+        }
+
+        .mermaid {
+            display: flex;
+            justify-content: center;
+            min-height: 100px;
+        }
+
+        .error {
+            color: red;
+            padding: 1rem;
+            background: #ffeeee;
+            border: 1px solid #ffcccc;
+            border-radius: 4px;
+        }
+
+        .info {
+            color: #666;
+            font-style: italic;
+            text-align: center;
+            padding: 2rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="editor-container">
+        <div class="header">Mermaid Code Editor</div>
+        <div class="controls">
+            <select id="examples">
+                <option value="">Select Example...</option>
+                <option value="flowchart">Flowchart</option>
+                <option value="sequence">Sequence</option>
+                <option value="er">ER Diagram</option>
+                <option value="class">Class Diagram</option>
+                <option value="state">State Diagram</option>
+                <option value="gantt">Gantt Chart</option>
+                <option value="pie">Pie Chart</option>
+            </select>
+            <button onclick="clearEditor()">Clear</button>
+            <button onclick="copyCode()">Copy Code</button>
+        </div>
+        <textarea id="editor" placeholder="Enter Mermaid diagram code here...">graph TD
+    A[Start] --> B{Decision}
+    B -->|Yes| C[OK]
+    B -->|No| D[End]</textarea>
+    </div>
+
+    <div class="preview-container">
+        <div class="header">Live Preview</div>
+        <div class="controls">
+            <select id="theme">
+                <option value="default">Default Theme</option>
+                <option value="dark">Dark</option>
+                <option value="forest">Forest</option>
+                <option value="neutral">Neutral</option>
+            </select>
+            <button onclick="downloadSVG()">Download SVG</button>
+            <button onclick="refreshPreview()">Refresh</button>
+        </div>
+        <div id="preview">
+            <div class="info">Preview will appear here...</div>
+        </div>
+    </div>
+
+    <!-- Load Mermaid -->
+    <script src="mermaid.min.js"></script>
+    
+    <script>
+        // Examples
+        const examples = {
+            flowchart: `graph TD
+    A[Start] --> B{Decision}
+    B -->|Yes| C[OK]
+    B -->|No| D[End]`,
+            
+            sequence: `sequenceDiagram
+    Alice->>Bob: Hello Bob!
+    Bob-->>Alice: Hi Alice!
+    Alice->>Bob: How are you?
+    Bob-->>Alice: Great!`,
+            
+            er: `erDiagram
+    CUSTOMER ||--o{ ORDER : places
+    CUSTOMER {
+        int id PK
+        string name
+        string email
+    }
+    ORDER {
+        int id PK
+        int customerId FK
+        date orderDate
+        float total
+    }`,
+            
+            class: `classDiagram
+    class Animal {
+        +name: string
+        +age: int
+        +makeSound()
+    }
+    class Dog {
+        +breed: string
+        +bark()
+    }
+    Animal <|-- Dog`,
+            
+            state: `stateDiagram-v2
+    [*] --> Active
+    Active --> Inactive
+    Inactive --> Active
+    Inactive --> [*]`,
+            
+            gantt: `gantt
+    title Project Schedule
+    dateFormat YYYY-MM-DD
+    section Planning
+    Research :done, 2024-01-01, 7d
+    Design :active, 2024-01-08, 14d
+    section Development
+    Backend :2024-01-22, 21d
+    Frontend :2024-01-29, 21d`,
+            
+            pie: `pie title Project Time
+    "Planning" : 20
+    "Development" : 50
+    "Testing" : 20
+    "Deployment" : 10`
+        };
+
+        let currentTheme = 'default';
+        
+        // Initialize Mermaid with a different approach
+        window.addEventListener('DOMContentLoaded', function() {
+            console.log('Initializing Mermaid...');
+            
+            // Configure mermaid
+            mermaid.initialize({
+                startOnLoad: false,
+                theme: currentTheme,
+                securityLevel: 'loose',
+                logLevel: 'debug'
+            });
+            
+            console.log('Mermaid initialized');
+            
+            // Set up event listeners
+            document.getElementById('editor').addEventListener('input', debounce(updatePreview, 500));
+            
+            document.getElementById('examples').addEventListener('change', function(e) {
+                if (e.target.value && examples[e.target.value]) {
+                    document.getElementById('editor').value = examples[e.target.value];
+                    updatePreview();
+                }
+            });
+            
+            document.getElementById('theme').addEventListener('change', function(e) {
+                currentTheme = e.target.value;
+                mermaid.initialize({
+                    startOnLoad: false,
+                    theme: currentTheme,
+                    securityLevel: 'loose'
+                });
+                updatePreview();
+            });
+            
+            // Initial render
+            updatePreview();
+        });
+
+        // Debounce function
+        function debounce(func, wait) {
+            let timeout;
+            return function executedFunction(...args) {
+                const later = () => {
+                    clearTimeout(timeout);
+                    func(...args);
+                };
+                clearTimeout(timeout);
+                timeout = setTimeout(later, wait);
+            };
+        }
+
+        // Update preview using Mermaid's simpler API
+        async function updatePreview() {
+            const code = document.getElementById('editor').value.trim();
+            const preview = document.getElementById('preview');
+            
+            if (!code) {
+                preview.innerHTML = '<div class="info">Enter Mermaid code to see preview...</div>';
+                return;
+            }
+            
+            try {
+                console.log('Rendering diagram...');
+                
+                // Clear previous content
+                preview.innerHTML = '<div class="mermaid">' + code + '</div>';
+                
+                // Use mermaid.run() which is more reliable
+                await mermaid.run({
+                    querySelector: '.mermaid',
+                });
+                
+                console.log('Diagram rendered successfully');
+                
+                // Check if SVG was created
+                const svg = preview.querySelector('svg');
+                if (svg) {
+                    // Ensure SVG is visible
+                    svg.style.maxWidth = '100%';
+                    svg.style.height = 'auto';
+                    console.log('SVG found and styled');
+                } else {
+                    console.warn('No SVG found after rendering');
+                }
+                
+            } catch (error) {
+                console.error('Render error:', error);
+                preview.innerHTML = `<div class="error">Error: ${error.message || error}</div>`;
+            }
+        }
+
+        // Utility functions
+        function clearEditor() {
+            document.getElementById('editor').value = '';
+            updatePreview();
+        }
+
+        function copyCode() {
+            const editor = document.getElementById('editor');
+            editor.select();
+            document.execCommand('copy');
+            alert('Code copied to clipboard!');
+        }
+
+        function downloadSVG() {
+            const svg = document.querySelector('#preview svg');
+            if (!svg) {
+                alert('No diagram to download!');
+                return;
+            }
+            
+            const svgData = new XMLSerializer().serializeToString(svg);
+            const blob = new Blob([svgData], { type: 'image/svg+xml' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'diagram.svg';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function refreshPreview() {
+            updatePreview();
+        }
+    </script>
+</body>
+</html>
